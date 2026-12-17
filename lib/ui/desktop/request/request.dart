@@ -41,6 +41,7 @@ import 'package:proxypin/utils/replay_task.dart';
 import 'package:proxypin/ui/desktop/setting/request_map.dart';
 import 'package:proxypin/ui/desktop/setting/script.dart';
 import 'package:proxypin/ui/desktop/widgets/highlight.dart';
+import 'package:proxypin/utils/burp.dart';
 import 'package:proxypin/utils/curl.dart';
 import 'package:proxypin/utils/keyword_highlight.dart';
 import 'package:proxypin/utils/lang.dart';
@@ -267,6 +268,7 @@ class _RequestWidgetState extends State<RequestWidget> {
   List<ContextMenuItem> _batchMenu() {
     return [
       _menuAction(localizations.repeat, _RequestMenuAction.batchRepeat),
+      _menuAction('发送到 Burp (8080)', _RequestMenuAction.batchSendToBurp),
       _menuAction(localizations.export, _RequestMenuAction.batchExport),
       ContextMenuItem.separator(),
       _menuAction(localizations.delete, _RequestMenuAction.batchDelete),
@@ -286,6 +288,7 @@ class _RequestWidgetState extends State<RequestWidget> {
       ContextMenuItem.separator(),
       _menuAction(localizations.repeat, _RequestMenuAction.repeat),
       _menuAction(localizations.customRepeat, _RequestMenuAction.customRepeat),
+      _menuAction('发送到 Burp (8080)', _RequestMenuAction.sendToBurp),
       _menuAction(localizations.editRequest, _RequestMenuAction.editRequest),
       ContextMenuItem.separator(),
       _menuAction(localizations.requestRewrite, _RequestMenuAction.requestRewrite),
@@ -349,6 +352,9 @@ class _RequestWidgetState extends State<RequestWidget> {
       case _RequestMenuAction.customRepeat:
         await showCustomRepeat(widget.request);
         break;
+      case _RequestMenuAction.sendToBurp:
+        await _sendToBurp();
+        break;
       case _RequestMenuAction.editRequest:
         WidgetsBinding.instance.addPostFrameCallback((_) {
           requestEdit();
@@ -378,6 +384,9 @@ class _RequestWidgetState extends State<RequestWidget> {
         break;
       case _RequestMenuAction.batchRepeat:
         widget.selectionHandlers.onRepeatSelected?.call();
+        break;
+      case _RequestMenuAction.batchSendToBurp:
+        widget.selectionHandlers.onBurpSelected?.call();
         break;
       case _RequestMenuAction.batchExport:
         widget.selectionHandlers.onExportSelected?.call();
@@ -539,6 +548,17 @@ class _RequestWidgetState extends State<RequestWidget> {
     FlutterToastr.show(localizations.reSendRequest, context, rootNavigator: true);
   }
 
+  Future<void> _sendToBurp() async {
+    try {
+      await BurpSender.send(widget.request);
+      if (!mounted) return;
+      FlutterToastr.show('已发送到 Burp (8080)', context, rootNavigator: true);
+    } catch (e) {
+      if (!mounted) return;
+      FlutterToastr.show('发送到 Burp 失败: $e', context, rootNavigator: true);
+    }
+  }
+
   PopupMenuItem popupItem(String text, {VoidCallback? onTap}) {
     return CustomPopupMenuItem(height: 32, onTap: onTap, child: Text(text, style: const TextStyle(fontSize: 13)));
   }
@@ -600,12 +620,14 @@ class RequestSelectionHandlers {
   final Function(HttpRequest request)? onRangeSelection;
   final VoidCallback? onDeleteSelected;
   final VoidCallback? onRepeatSelected;
+  final VoidCallback? onBurpSelected;
   final VoidCallback? onExportSelected;
 
   const RequestSelectionHandlers({
     this.onRangeSelection,
     this.onDeleteSelected,
     this.onRepeatSelected,
+    this.onBurpSelected,
     this.onExportSelected,
   });
 }
@@ -615,6 +637,7 @@ enum _RequestMenuAction {
   openNewWindow,
   repeat,
   customRepeat,
+  sendToBurp,
   editRequest,
   requestRewrite,
   requestMap,
@@ -623,6 +646,7 @@ enum _RequestMenuAction {
   select,
   delete,
   batchRepeat,
+  batchSendToBurp,
   batchExport,
   batchDelete,
   batchCancel,

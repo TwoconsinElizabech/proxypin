@@ -33,6 +33,7 @@ import 'package:proxypin/ui/desktop/request/report_servers.dart';
 import 'package:proxypin/ui/desktop/request/request.dart';
 import 'package:proxypin/ui/desktop/request/request_sequence.dart';
 import 'package:proxypin/ui/desktop/request/search.dart';
+import 'package:proxypin/utils/burp.dart';
 import 'package:proxypin/utils/export_request.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
@@ -167,6 +168,7 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                               onRangeSelection: rangeSelectRequest,
                               onDeleteSelected: deleteSelected,
                               onRepeatSelected: repeatSelected,
+                              onBurpSelected: sendSelectedToBurp,
                               onExportSelected: exportSelected,
                             ),
                             onRemove: domainListRemove,
@@ -180,6 +182,7 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                               onRangeSelection: rangeSelectRequest,
                               onDeleteSelected: deleteSelected,
                               onRepeatSelected: repeatSelected,
+                              onBurpSelected: sendSelectedToBurp,
                               onExportSelected: exportSelected,
                             ),
                             onRemove: sequenceRemove,
@@ -380,6 +383,34 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
   void repeatSelected() {
     final selectedRequests = domainListKey.currentState?.selectedRequests();
     _repeatRequests(selectedRequests);
+    selectionController.clear();
+  }
+
+  List<HttpRequest> _selectedRequests() {
+    final selectedIds = selectionController.selectedIds.toSet();
+    if (selectedIds.isEmpty) {
+      return const [];
+    }
+    return container.source.where((request) => selectedIds.contains(request.requestId)).toList();
+  }
+
+  Future<void> sendSelectedToBurp() async {
+    final selectedRequests = _selectedRequests();
+    if (selectedRequests.isEmpty) {
+      return;
+    }
+    final result = await BurpSender.sendAll(selectedRequests);
+    if (!mounted) {
+      return;
+    }
+    if (result.failed == 0) {
+      FlutterToastr.show('已发送 ${result.success} 个请求到 Burp (8080)', context, rootNavigator: true);
+    } else if (result.success == 0) {
+      FlutterToastr.show('发送到 Burp 失败: ${result.lastError ?? ''}', context, rootNavigator: true);
+    } else {
+      FlutterToastr.show('已发送 ${result.success} 个请求到 Burp (8080)，${result.failed} 个失败', context,
+          rootNavigator: true);
+    }
     selectionController.clear();
   }
 
